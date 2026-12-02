@@ -1,5 +1,6 @@
 %include "test_vdc.sas";
 %include "test_halton.sas";
+%include "test_randshift.sas";
 %include "test_hammersley.sas";
 %include "test_faure.sas";
 %include "test_sobol.sas";
