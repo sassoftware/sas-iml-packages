@@ -1,148 +1,95 @@
-/* L2StarDiscrepancy: Computes the L2-star discrepancy for a set of points.
+proc iml;
+%include "check_test.sas";
+%include "../discrepancy.sas";
+%include "../halton.sas";
+%include "../convertbase.sas";
+%include "../cbe.sas";
+%include "../vdc.sas";
+%include "../randshift.sas";
+%include "../sobmat.sas";
+%include "../sobol.sas";
 
-   Purpose:
-   Quantifies how well a sequence is uniformly distributed within the unit
-   hypercube [0,1)^d. Because QMC sequences are designed to be hyper-uniform,
-   standard goodness-of-fit tests are often inappropriate. This metric directly
-   evaluates the structural stratification of the point set. Lower values indicate
-   better uniformity.
+/*----------------------------------------------------------------------
+  TEST 0: Exact Analytical Identities for L2StarDiscrepancy
+  ----------------------------------------------------------------------*/
+/* 1D left-endpoint grid {0, 1/N, ..., (N-1)/N} has exact D*_N = 1 / (sqrt(3)*N) */
+N1 = 100;
+gridLeft = T(0:(N1 - 1)) / N1;
+actual = L2StarDiscrepancy(gridLeft);
+correct = 1 / (sqrt(3) * N1);
+run check_test("L2Star: exact 1D left-endpoint grid", actual, correct, 1e-14);
 
-   Formula (Warnock's Formula):
-   The analytical L2-star discrepancy is evaluated in O(N^2) time using:
-   (D_N^{*(2)})^2 = 3^{-d} - (2^{1-d}/N) * Sum_{i=1 to N} Prod_{j=1 to d} (1 - x_{ij}^2)
-                    + (1/N^2) * Sum_{i=1 to N} Sum_{k=1 to N} Prod_{j=1 to d} [1 - max(x_{ij}, x_{kj})]
+/* Single point x1 in [0,1]^d has exact closed-form Warnock value */
+x1 = {0.2 0.4 0.6 0.8};
+d1 = ncol(x1);
+actual = L2StarDiscrepancy(x1);
+correct = sqrt( 3##(-d1) - (2##(1 - d1)) * prod(1 - x1##2) + prod(1 - x1) );
+run check_test("L2Star: exact single-point 4D formula", actual, correct, 1e-14);
 
-   References:
-   Warnock, T. T. (1972). "Computational investigations of low-discrepancy 
-   point sets." In Applications of Number Theory to Numerical Analysis (pp. 319-343).
-   Lemieux, C. (2009). Monte Carlo and Quasi-Monte Carlo Sampling, Springer, p. 183.
-   
-   Inputs:
-      x - N x d matrix of points in [0,1)^d.
-   Output:
-      The L2-star discrepancy (scalar).
-*/
-start L2StarDiscrepancy(x);
-   N = nrow(x);
-   d = ncol(x);
-
-   /* Term 1 */
-   term1 = 3##(-d);
-
-   /* Term 2: Vectorized product over columns */
-   Y = 1 - x##2;
-   term2 = (2##(1-d) / N) * sum( Y[,#] );  /* sum of product of each row */
-
-   /* Term 3: N^2 pairwise comparisons */
-   term3_sum = 0;
-   do i = 1 to N;
-      max_x = x <> x[i, ];
-      Y = 1 - max_x;
-      t3_prod = sum( Y[,#] );  /* sum of product of each row */
-      term3_sum = term3_sum + sum(t3_prod);
-   end;
-   term3 = term3_sum / (N##2);
-
-   L2_sq = term1 - term2 + term3;
-   if L2_sq < 0 then return( 0 );
-   return( sqrt(L2_sq) );
-finish;
-
-
-/* TEST 1: Empirical Convergence Rate (The "Slope")
-   Consider plotting $\log(\text{Discrepancy})$ on the y-axis against $\log(N)$ on the x-axis.
-   Because the discrepancy is roughly proportional to $N^k$, taking the log of both sides gives
-   $\log(\text{Discrepancy}) \approx k \cdot \log(N) + C$.
-   The "slope" we are calculating is that exponent $k$, which represents the rate of convergence.
-
-   What this test does:
-   It estimates the rate at which the discrepancy decreases as the number
-   of points (N) increases. It calculates the local slope on a log-log
-   scale between the current N and the previous N.
-
-   What the output should show:
-   Standard pseudo-random numbers converge at O(N^{-0.5}), so their
-   slope will stabilize near -0.5. A correctly implemented QMC sequence
-   converges faster, so its empirical slope should be noticeably steeper
-   (more negative) than -0.5, typically moving toward -0.8 to -1.0.
-*/
-
-bases = {2, 3, 5, 7, 11}; /* Test in d=5 dimensions */
-N_vals = 100 // T(do(1000, 5000, 1000));
-results = j(nrow(N_vals), 3, .);
-do i = 1 to nrow(N_vals);
-   N = N_vals[i];
-   pts = halton(bases, N);        /* generate Halton sequence */
-   L2 = L2StarDiscrepancy(pts);   /* compute discrepancy */
-   results[i, 1:2] = N || L2;
-   
-   /* Calculate empirical convergence rate from previous N if i > 1 */
-   if i > 1 then do;
-      log_N_diff = log(results[i,1]) - log(results[i-1,1]);
-      log_L2_diff = log(results[i,2]) - log(results[i-1,2]);
-      results[i, 3] = log_L2_diff / log_N_diff;
-   end;
-end;
-
-cnames = {"N" "L2_Star_Discrepancy" "Empirical_Slope"};
-print results[colname=cnames format=BESTD5.];
-/*
-call series(log10(N_vals), log10(results[,2]))
-     label={'log10(N)' 'log10(Discrepancy)'}
-     other = "lineparm slope=-0.5 x=2.5 y=-2 /curvelabel='MC Convergence';" grid={x y};
-*/
-
-
-/********************************/
-/* compare the L_2 discrepancy for Halton to the expected L_2 discrepancy
-   for a random point set  X ~ U(0,1)^d
-*/
-
-/*
-   TEST 2: Discrepancy Ratio (QMC vs. Expected Monte Carlo)
-
-   What this test does:
-   It computes the theoretical expected L2-star discrepancy for a perfectly
-   random U(0,1)^d point set of size N. It then divides a QMC sequence's
-   discrepancy by this expected baseline.
-
-   What the output should show:
-   The ratio should be strictly less than 1.0. Furthermore, as N increases,
-   this ratio should steadily decrease, proving that the QMC sequence is
-   becoming progressively more uniform than random chance can achieve.
-*/
+/*----------------------------------------------------------------------
+  TESTS 1 & 2: 5D Halton Convergence Rate & Ratio to Expected MC Baseline
+  ----------------------------------------------------------------------*/
+bases = {2, 3, 5, 7, 11};
 d = nrow(bases) * ncol(bases);
-results = j(nrow(N_vals), 5, .);
+N_vals = 100 // T(do(1000, 5000, 1000));
+nSteps = nrow(N_vals);
 
-do i = 1 to nrow(N_vals);
+L2_Halton = j(nSteps, 1, .);
+E_L2_MC   = j(nSteps, 1, .);
+
+do i = 1 to nSteps;
    N = N_vals[i];
-   pts = halton(bases, N);        /* generate Halton sequence */
-   L2_Halton = L2StarDiscrepancy(pts);   /* compute discrepancy */
-
-   /* Expected L2 Discrepancy for U(0,1)^d */
-   E_L2_sq_MC = (2**(-d) - 3**(-d)) / N;
-   E_L2_MC = sqrt(E_L2_sq_MC);   
-   results[i, 1:4] = N || L2_Halton || E_L2_MC || (L2_Halton / E_L2_MC);
+   pts = halton(bases, N);
+   L2_Halton[i] = L2StarDiscrepancy(pts);
+   E_L2_MC[i]   = sqrt( (2##(-d) - 3##(-d)) / N );
 end;
-/* The Koksma-Hlawka inequality states that the absolute error of
-   numerical integration is bounded by the product of the function's variation
-   and the sequence's star discrepancy.
-   At $N=1000$, the Halton sequence's discrepancy is 44.4% of standard Monte Carlo.
-   Thus, the standard MC method would require N*(1/0.444) ~ 5000 points to match the precision of Halton.
-*/
-N_MC_needs = N_vals # (1/results[,4]##2);
-results[ , 5] = N_MC_Needs;
 
-cnames = {"N" "Halton_L2" "Expected_MC_L2" "Ratio_Halton_to_MC" "Equiv N_MC"};
-print results[colname=cnames format=BESTD5.];
+ratio = L2_Halton / E_L2_MC;
+N_MC_needs = N_vals # (1 / (ratio ## 2));
 
+/* 1a. Discrepancy decreases monotonically with N */
+isMonotone = all(L2_Halton[2:nSteps] < L2_Halton[1:(nSteps - 1)]);
+run check_test("L2Star: 5D Halton discrepancy decreases monotonically", isMonotone, 1, 0);
 
-/* Test discrepancy of Sobol sequence */
+/* 1b. Overall log-log convergence slope is steeper than MC (-0.5) */
+overallSlope = (log(L2_Halton[nSteps]) - log(L2_Halton[1])) /
+               (log(N_vals[nSteps])    - log(N_vals[1]));
+run check_test("L2Star: 5D Halton log-log slope steeper than -0.65", (overallSlope < -0.65), 1, 0);
+
+/* 2a. Discrepancy ratio vs. expected MC is < 1.0 everywhere and < 0.5 for N >= 1000 */
+beatsMC = all(ratio < 1.0) & all(ratio[2:nSteps] < 0.5);
+run check_test("L2Star: 5D Halton ratio < 1.0 (all N) and < 0.5 (N >= 1000)", beatsMC, 1, 0);
+
+/* 2b. Ratio improves from N=100 to N=5000 and equivalent MC N exceeds 5*N */
+improvesOverN = (ratio[nSteps] < ratio[1]) & (N_MC_needs[nSteps] > 5 * N_vals[nSteps]);
+run check_test("L2Star: 5D Halton efficiency gain grows with N", improvesOverN, 1, 0);
+
+/*----------------------------------------------------------------------
+  TEST 3: 5D Sobol Discrepancy vs. Expected MC Baseline
+  ----------------------------------------------------------------------*/
 dim = 5;
 numPts = 1000;
-pts = sobol(dim, numPts-1);
+pts = sobol(dim, numPts - 1);
 L2_Sobol = L2StarDiscrepancy(pts);
 E_L2_MC = sqrt((2##(-dim) - 3##(-dim)) / numPts);
 isBetterThanMC = (L2_Sobol < 0.5 * E_L2_MC);
-print L2_Sobol  E_L2_MC;
 run check_test("sobol: 5D L2-star discrepancy well below MC", isBetterThanMC, 1, 0);
+
+/*----------------------------------------------------------------------
+  TEST 4: Cranley-Patterson Shifted 2D Halton Discrepancy
+  ----------------------------------------------------------------------*/
+call randseed(12345);
+bases = {2 3};
+dim = ncol(bases);
+numPts = 1000;
+pts = halton(bases, numPts);
+E_L2_MC = sqrt((2##(-dim) - 3##(-dim)) / numPts);
+do trial = 1 to 3;
+   shifted = randShift(pts);
+   L2_ShiftedHalton = L2StarDiscrepancy(shifted);
+   isBetterThanMC = (L2_ShiftedHalton > 0 &
+                     L2_ShiftedHalton < 0.25 * E_L2_MC);
+   label = cat("randShift: 2D Halton L2-star discrepancy below 25% of MC, trial=",
+               strip(char(trial)));
+   run check_test(label, isBetterThanMC, 1, 0);
+end;
