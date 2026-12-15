@@ -7,5 +7,4 @@
 %include "test_sobmat.sas";
 %include "test_cbe.sas";
 %include "test_korobov.sas";
-%include "test_extkorobov.sas";
 %include "test_convertbase.sas";

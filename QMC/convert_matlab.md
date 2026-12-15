@@ -3,18 +3,77 @@
 ## Scope and Conventions
 
 - Translate the ten routines in `HandbookMC_Matlab/quasimc` into
-  `HandbookMC_IML/quasimc`, preserving the source algorithms and point ordering.
-  Initial translations follow the source loops; subsequent vectorization may
-  replace those loops with equivalent matrix operations.
+  IML. The implementations now live directly in `QMC`, with tests in
+  `QMC/tests`; older entries below use the former `HandbookMC_IML/quasimc`
+  location. Preserve source algorithms and ordering in reference translations;
+  document intentional changes in replacement routines.
+  Initial translations followed the source loops; subsequent vectorization
+  replaced several loops with equivalent matrix operations.
 - Each source file defines its IML module and stores it with `store module=(...)`.
-- Individual tests live in `HandbookMC_IML/quasimc/tests` and share `check_test`.
+- Individual tests live in `QMC/tests` and share `check_test`.
   Successful checks are silent; failures print the test name and both results.
-- Run tests from `HandbookMC_IML/quasimc/tests` so their relative `%include`
+- Run tests from `QMC/tests` so their relative `%include`
   paths resolve. Include local test files directly and implementation files
   through `../`.
 - PROBMVN provides the eventual package model: separate implementation files,
   a definition/include file, an installation script, and a `tests` directory.
   This first pass adds draft modules and tests, not a released package installer.
+
+## At a Glance (2026-12-15)
+
+- [x] Translate all ten MATLAB routines and add corresponding tests.
+- [x] Refactor the shared digit-expansion pipeline and vectorize the principal
+  digital-sequence routines; user-confirmed SAS validation dates to 2026-11-25.
+- [x] Replace the original KTB lattice implementations and fixtures.
+  The temporary `_KTB` comparison files are not included in this commit.
+- [x] Implement the replacement lattice family in `korobov.sas`: classical
+  Korobov points, prime-table multiplier lookup, extensible CBC points,
+  a dispatching driver, and Cranley-Patterson shifts.
+- [x] Add replacement lattice fixtures and integration benchmarks in
+  `tests/test_korobov.sas`.
+- [x] Repair legacy test includes and ordering expectations; integrate the
+  replacement lattice tests into the aggregate. The user reports all active
+  suite tests pass on 2026-12-14.
+- [x] Confirm clean-session SAS runs of the aggregate, replacement lattice
+  test, and then-retained legacy lattice test. User-confirmed on 2026-12-14;
+  only the aggregate and replacement test remain available for rechecks.
+- [x] Reconcile lattice routing and supported sizes; complete the lattice
+  argument/numeric-limit review under the caller-supplied integer-input
+  contract below. No generator-search fallback is required.
+- [x] Add separate Kuo/Genz integration comparisons, stable Corner Peak
+  reference quadrature, and independent-shift Corner Peak accuracy checks.
+  The complete integration test passed an assistant-run SAS batch check on
+  2026-12-14.
+- [ ] Resolve the remaining sequence conventions and discrepancy-diagnostic
+  decisions listed under REVIEW.
+- [ ] Add package definition/include and installation scripts when ready to
+  turn the draft modules into a package.
+
+The original translation milestone is complete. Remaining work concerns
+validation, supported behavior, optional optimization, and packaging, rather
+than untranslated MATLAB functions.
+
+### Lattice Input Contract and Numeric Policy
+
+- The IML prototype assumes scalar integer arguments where documented.
+  Checking integrality, scalar shape, or argument type is intentionally out
+  of scope; for example, `numPts=100.5` may produce an IML error. The planned
+  C implementation will use integer types for these arguments.
+- This does not remove existing supported-range, multiplier-coprimality, or
+  exact-integer product guards. Valid integer inputs must still satisfy each
+  routine's documented mathematical and numeric requirements.
+- The driver uses Genz/L'Ecuyer table multipliers for dimensions 2 through 31
+  at supported table primes. In one dimension it uses a uniform `1/N` grid,
+  including off-table sizes, subject to the classical core's numeric guards.
+- Other requests use Kuo's CBC sequence for dimensions up to 100 and
+  `2 <= N <= 2^20`. The intentional limit is per replicate. Independent
+  random shifts provide replicate integral estimates to average; their sample
+  standard deviation divided by the square root of the replicate count
+  estimates the standard error. This does not guarantee a target accuracy.
+- Within the CBC bounds, VDC indices are below the digit helper's `1E9`
+  cutoff and integer products are below `2^39`, safely inside the double
+  precision exact-integer range `2^53`. The classical core retains its own
+  conservative exact-integer product guards.
 
 ### IML Indexing Rule
 
@@ -34,7 +93,7 @@ where later calculations depend on row or column shape.
 
 ## Running the Tests
 
-Set the SAS working directory to `QMC/HandbookMC_IML/quasimc/tests`. The tests
+Set the SAS working directory to `QMC/tests`. The tests
 include `check_test.sas` locally and implementation files from the parent
 directory, for example `../convertbase.sas`. Run the aggregate test file with:
 
@@ -44,27 +103,60 @@ directory, for example `../convertbase.sas`. Run the aggregate test file with:
 
 No package installation is required. Tests that depend on digit expansion now
 include `../convertbase.sas` and then `../cbe.sas` before their dependent module
-definitions. Halton and Hammersley still load stored modules; the broader
-clean-session setup remains under REVIEW below. The source files and
+definitions. Halton and Hammersley tests also include their dependencies
+directly; they no longer rely on a preceding test to store them. The source files and
 `check_test.sas` store their modules in the current IML storage library.
 
 Successful `check_test` assertions are silent; failures print
 `--- test name --- FAILS ---`, the maximum difference, and the computed and
-expected results. Expected missing returns are tested through missing-value
-masks because the helper treats a missing computed value as failure.
+expected results. The current helper accepts matching shapes whose computed
+and expected values are all ordinary missing (`.`); the replacement lattice
+tests use both direct missing expectations and missing-value masks.
 
-**REVIEW:** Confirm a reproducible clean-session setup and dependency order for
-`test_all.sas` without relying on previously stored modules. The user reports
-that the suite passes against the refactored files; whether that run began in
-a fresh session remains unconfirmed.
+The aggregate includes `test_korobov.sas`. The temporary KTB implementation
+and test files are not shipped; there is no separate legacy test to run.
+
+**Clean-session verification complete (2026-12-14):** The user confirmed
+that the aggregate, replacement lattice test, and then-retained legacy test
+worked in separate fresh SAS sessions. For future
+rechecks, start a new SAS session with default WORK-based IML storage and no
+preloaded QMC modules for each run. Set the working directory to `QMC/tests`
+each time, then submit only the indicated include:
+
+1. `%include "test_all.sas";`
+2. `%include "test_korobov.sas";`
+
+Check the entire SAS log for errors, warnings, unresolved modules, and
+`--- FAILS ---` messages, as well as assertion output in the results. A silent
+assertion helper does not establish a pass if SAS stopped before the checks.
+For future rechecks, confirm both runs complete without those problems.
+Do not run these sequentially in one session as a substitute for this check.
+
+Run `%include "test_integrals.sas";` separately from `QMC/tests` for the
+integration benchmarks; this file is not included by `test_all.sas`.
+Its deterministic Halton/Sobol and Kuo/Genz tables remain separate. The
+Corner Peak reference uses positive, scaled log-domain `CALL QUAD`
+integration rather than a cancellation-prone alternating vertex sum.
+Reference checks cover dimensions 1 through 100 and a high-precision
+nonuniform 20-dimensional fixture.
+
+Corner Peak accuracy assertions use averages of 32 independent random shifts
+for Sobol and Kuo (4096 points each) and Genz (5003 points). The 10% relative
+error threshold is unchanged; unshifted estimates remain in the deterministic
+tables as diagnostics. Replicate standard errors are included in a separate
+optional table. These finite benchmark checks are not general accuracy guarantees.
 
 ## Progress
 
 Implementation status was reconciled on **2026-11-24** from all eleven SAS
-files and the commit history. Validation was updated on **2026-11-25** after
-the user ran the test suite against the refactored files and reported that
-all tests pass. These are user-confirmed SAS runs, not executions performed
-by the assistant in VS Code. The table now includes post-refactor validation.
+files and the commit history, then updated for the lattice work on
+**2026-12-14**. The user reported successful refactored-suite validation on
+**2026-11-25**, then confirmed on **2026-12-14** that all active tests pass
+after updating the aggregate and correcting the lattice benchmark. The user
+also confirmed fresh-session runs of the aggregate, replacement lattice test,
+and repaired deprecated KTB test. The assistant subsequently ran the replacement
+lattice test through `sdssas` on the build bubble and verified normal completion
+with no SAS errors, warnings, or failed assertions.
 
 | Order | MATLAB Source | IML Module | Current State | SAS Validation |
 | --- | --- | --- | --- | --- |
@@ -77,8 +169,56 @@ by the assistant in VS Code. The table now includes post-refactor validation.
 | 6 | `cbe.m` | `cbe.sas` | DONE; vectorized scalar/vector digit conversion | complete |
 | 7 | `sobmat.m` | `sobmat.sas` | DONE; packed generating matrices and coefficient-shape fix | complete |
 | 8 | `sobol.m` | `sobol.sas` | DONE; vectorized binary digits and weighted evaluation | complete |
-| 9 | `korobov.m` | `korobov.sas` | Draft lattice algorithm unchanged; program REVIEW remains | complete; suite passes |
-| 10 | `extkorobov.m` | `extkorobov.sas` | Draft lattice algorithm unchanged; program REVIEW remains | complete; suite passes |
+| 9 | `korobov.m` | `korobov.sas` | Replacement core, prime lookup, driver, and shift implemented; temporary KTB files not shipped | clean-session aggregate and replacement runs user-confirmed 2026-12-14; replacement batch run also verified |
+| 10 | `extkorobov.m` | `korobov.sas` (CBC replacement) | Uses Kuo's fixed CBC vector, not powers of a scalar multiplier; separate implementation file removed | clean-session aggregate and replacement runs user-confirmed 2026-12-14; replacement batch run also verified |
+
+## Lattice Update (2026-12-14)
+
+- The original KTB routines and fixtures were temporarily retained in `_KTB`
+  comparison files during development. Those files are not shipped. The separate
+  `extkorobov.sas` and `tests/test_extkorobov.sas` files have been removed.
+  Both replacement module names are defined in `korobov.sas`.
+- The replacement `korobov(dim, numPts, multiplier, putZeroRowLast=0)`
+  returns an `N` by `d` classical rank-1 lattice. It defaults to zero-first
+  ordering; the optional flag restores Handbook zero-last ordering. It uses
+  an outer product, checks multiplier range and coprimality, and guards
+  integer products against `constant('exactint')`.
+  The legacy signature is multiplier-first, not dimension-first.
+- `korobovPrimeGenerator(dim, numPts)` supplies the Genz/Bretz /
+  L'Ecuyer-Lemieux table multipliers for dimensions 1 through 31 and
+  `N = 157, 313, 619, 1249, 2503, 5003, 10007, 20011`.
+  Its dimension-one shortcut returns 1 for any `N >= 2`, even off-table.
+- The replacement `extkorobov(dim, numPts)` uses the first 100 components
+  of Kuo's CBC generating vector. It accepts dimensions 1 through 100 and
+  integer sizes `1 <= N <= 2^20`. Base-2 VDC ordering puts zero first and
+  preserves prefixes whenever `N` increases. Powers of two give complete
+  rank-1 lattices; other sizes give sequence prefixes. Unlike the legacy
+  routine, it takes no multiplier.
+- `korobovLattice(dim, numPts)` requires dimensions 1 through 100 and `N >= 2`.
+  It first tries the prime-table helper for dimensions up to 31, including
+  the dimension-one uniform-grid shortcut, and otherwise uses CBC subject
+  to its `2^20` limit. No on-the-fly generator search is intended or required;
+  obsolete search-fallback comments have been removed.
+- `korobovShift(points, u)` adds a supplied row-vector shift modulo 1;
+  callers generate the random shift. All five modules are stored together.
+- The replacement tests cover table lookups/misses, exact classical points
+  and both row orders, non-coprime rejection, exact CBC points, nested
+  prefixes at dimension 25, coordinate stratification at dimension 100,
+  driver routing, and selected unsupported inputs. They also add deterministic
+  integration benchmarks through dimension 100 and a ten-shift randomized
+  estimate with a three-standard-error check.
+- The user moved `exact_osc` initialization before both error calculations,
+  removed unnecessary PRINT statements, and updated the aggregate to call
+  the replacement tests. All active tests, including the greater-than-fivefold
+  error-reduction check, pass according to the user's 2026-12-14 SAS run.
+  The randomized check remains a statistical diagnostic, not a deterministic
+  integration-error guarantee.
+- During development, the preserved KTB test included the reference implementation in both
+  IML steps, no longer includes the removed `extkorobov.sas`, and explicitly
+  requests Handbook zero-last order where required by its classical fixtures.
+  The reference header's zero-first description was corrected. The user
+  confirmed the repaired test worked in a fresh SAS session on 2026-12-14.
+  This is historical validation; the temporary KTB files are not shipped.
 
 ## Refactoring Update (2026-11-25)
 
@@ -212,7 +352,7 @@ describes the code, not a measured performance guarantee.
 | `convertFromBase10` | Rounding and cutoff compatibility wrapper around `cbe` | No separate digit-expansion loop remains |
 | `logbase`, `numDigBase`, `convertToBase10` | Array operations, indexed assignments, and row reductions | A matrix-vector product could avoid the weighted temporary in `convertToBase10` |
 | `FirstPrimes`, `nbe` | Prime lookup is already vectorized; `nbe` is unused by active sequences | No current optimization priority for the legacy carry loop |
-| `korobov`, `extkorobov` | Existing point evaluation is vectorized | Replace replicated matrices with outer products after reviewing the lattice routines; retain modular generator recurrence |
+| `korobov`, `extkorobov` | Both classical and CBC point evaluation use outer products | Retain the classical modular generator recurrence; no replicated CBC matrices remain |
 
 Future changes should preserve single-point behavior, base-power boundaries,
 digit orientation, output shape, and source-specific ordering. Benchmark time
@@ -221,8 +361,11 @@ multi-coordinate temporary matrices can be large. Block points where needed.
 
 ## Validation and Attention Items
 
-- SAS execution is not configured in VS Code. The progress table records the user's
-  successful SAS checks of the modified functions as of 2026-11-24.
+- SAS batch checks were performed in the development build-bubble environment.
+  The environment-specific running instructions are not shipped with this
+  commit. Use a configured SAS/IML environment and the relative-include working
+  directory described above. The progress table distinguishes user-confirmed
+  clean-session runs from assistant-verified batch checks.
 - `vdc` uses `cbe` for all indices at once and weights
   `base##(-(numDigits:1))` for a row-wise weighted sum. This removes its
   point loop and avoids reversing digit columns. The active implementation
@@ -250,29 +393,30 @@ multi-coordinate temporary matrices can be large. Block points where needed.
   without modifying the caller. Zero requires one digit, and shorter values
   are padded on the left. It depends on `numDigBase`, unlike the older scalar
   remainder-based implementation.
-- `korobov` retains the source's row order `1:N`, so its origin is last.
-  `extkorobov` uses base-2 van der Corput order, so its origin is first. Both
-  retain generator construction modulo `N`; dyadic extension is tested.
+- The replacement `korobov` defaults to indices `0:(N-1)` (origin first);
+  `putZeroRowLast=1` selects source order `1:N`. The replacement `extkorobov`
+  uses base-2 VDC order and a fixed CBC vector, not the source's
+  multiplier-power generator. The original MATLAB files remain the source
+  reference for that older construction.
 - The active dependency chains include `halton -> vdc -> cbe`,
   `hammersley -> halton`, `faure -> cbe`, and both `sobol -> cbe` and
   `sobol -> sobmat -> cbe`. The compatibility path is
   `convertFromBase10 -> cbe -> numDigBase -> logbase`.
-  `extkorobov` uses `vdc`. Load the utility modules and `cbe` before executing
+  `extkorobov` uses `vdc`. `korobovLattice` calls the
+  replacement lattice modules and prime helper; `korobovShift` is standalone.
+  Load the utility modules and `cbe` before executing
   dependent routines; `cbe` does not call the compatibility converter.
 - Use a prime base at least as large as the dimension for Faure and pairwise
   coprime bases for Halton. Point counts are positive integers; `cbe` accepts
-  nonnegative integers. These mathematical prerequisites are not yet validated
-  by the draft functions.
+  nonnegative integers. Validation of the Faure/Halton prerequisites remains
+  separate from the lattice policy. For the lattice routines, scalar integer
+  inputs are an intentional contract, not an outstanding validation task. Existing
+  range, coprimality, and exact-integer guards remain; CBC no longer requires
+  power-of-two sizes.
 - All MATLAB function calls used here have IML translations.
 
 ### REVIEW Items
 
-- **REVIEW: Lattice algorithms.** `korobov` and `extkorobov` remain draft
-  implementations outside the completed refactoring pass. Their suite tests
-  now pass with the revised helper setup; substantive algorithm and generator
-  selection review remains future work.
-- **REVIEW: Clean-session tests and dependency comments.** Establish the
-  compilation/load order for the aggregate and individual tests.
 - **REVIEW: Supported numeric limits and missing propagation.** The helper
   cutoff does not by itself validate every generator argument or intermediate
   direction number. Confirm the maximum Sobol/Sobmat digit count with the
@@ -283,6 +427,10 @@ multi-coordinate temporary matrices can be large. Block points where needed.
   diagnostic or join the suite. It assumes an existing IML session and loaded
   modules and is not registered in `test_all.sas`. Empirical discrepancy
   comparisons are diagnostics, not general integration-error guarantees.
+- **REVIEW: Sequence conventions and packaging.** Decide whether to retain
+  the source-specific Hammersley row shift described above. Package
+  definition/include and installation scripts remain future work; the current
+  deliverable is still modules and tests, not an installed QMC package.
 
 ## Checks Completed Here
 
@@ -299,12 +447,35 @@ multi-coordinate temporary matrices can be large. Block points where needed.
   `CEIL`'s `1E-12` near-integer tolerance; this was not SAS execution or a proof
   for every supported input. Cutoff digit fixtures and `EXACTINT` rejection
   expectations were also checked independently.
-- All ten translated sources have corresponding test files. The aggregate
+- At the November review, all ten translated sources had corresponding test files. The aggregate
   retains the original include order and appends the support-utility test;
-  the user reports that the suite passes. Clean-session dependency loading
-  remains REVIEW rather than assumed complete.
+  the user reported that the suite passed. Clean-session dependency loading
+  was still REVIEW at that time; it was confirmed on 2026-12-14.
 - The copied Sobol tables match all 53 polynomial values and all 160 initial
   values in the MATLAB source.
 - The user reports that all suite tests pass against the 2026-11-25 refactored
   SAS files. Post-refactor manual SAS validation is complete; only the separate
-  unresolved REVIEW items remain open.
+  unresolved REVIEW items remained open at that point.
+- The 2026-12-14 documentation update read both lattice implementation files,
+  both lattice test files, the aggregate, and the current assertion helper.
+  It records implemented behavior and test-wiring/benchmark gaps; it did not
+  execute SAS, verify table provenance independently, or measure performance.
+- Later on 2026-12-14, the user confirmed all active tests pass after fixing
+  the benchmark and aggregate. Static inspection confirmed those edits and
+  explicit dependency includes in the active suite; the deprecated KTB test
+  includes and ordering flags were repaired. The user subsequently confirmed
+  the aggregate, replacement lattice test, and repaired KTB test work in
+  separate fresh SAS sessions.
+- The assistant then ran `sdssas test_korobov.sas` through a remote login
+  shell on the build bubble. The new log showed the final assertion and normal
+  IML/SAS completion, with no SAS errors, warnings, or failed assertions.
+  No listing file was produced. Shell-startup and X11 warnings were separate
+  from SAS diagnostics. The environment-specific running instructions are
+  not part of this commit.
+- The later lattice review confirmed table-first routing with arbitrary-size
+  CBC prefixes as the fallback, the intentional `2^20` CBC limit, and the
+  documented dimension-one exception. Duplicate test initialization was
+  removed, exact prime-table fixtures restored, and comment numbering fixed.
+  The updated replacement test passed another assistant-run `sdssas` check.
+  The user explicitly excluded integer-argument type/integrality validation
+  from this IML prototype's scope; the lattice policy review is complete.
