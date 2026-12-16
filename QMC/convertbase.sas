@@ -5,17 +5,17 @@
 
 /* Compute LOG_b(x) for a vector of x values and for an integer base, b > 0.
    If an input value is not positive, this function returns a missing value.
-   Example: 
+   Example:
      t = {2,3,4,5,8,9,15,16,48};
      log3 = logbase(t, 3);
 */
 start logbase(x, base=10);
-   if all(x>0) then 
+   if all(x>0) then
       return log2(x) / log2(base);
    /* otherwise, return missing values for x <= 0 */
    y = j(nrow(x), ncol(x), .);
    idx = loc(x>0);
-   if ncol(idx)>0 then 
+   if ncol(idx)>0 then
       y[idx] = log2(x[idx]) / log2(base);
    return y;
 finish;
@@ -36,11 +36,11 @@ start numDigBase(x, base=10);
    y = j(nrow(x), ncol(x), 1);
    n = round(x);              /* ensure argument is an integer */
    idx = loc(n>0);
-   if ncol(idx)>0 then 
+   if ncol(idx)>0 then
       y[idx] = ceil( logbase(n[idx]+1,base) );
    return y;
 finish;
- 
+
 /* Convert integer x > 0 to a row vector in base b.
    If x is a column vector, return a matrix where each row is the base-b representation of x[i].
    The most significant bit is to the left; the least significant bit is to the right.
@@ -60,19 +60,19 @@ finish;
 /* Convert a row vector from any base to a number in base 10.
    If c is a kxm matrix, then return a base-10 number fo each row.
    For example, in base 3, define:
-   c = {0 1 2 1,   
+   c = {0 1 2 1,
         1 2 1 0 };
    The first row represents 16. The second row represents 48.
-   See https://blogs.sas.com/content/iml/2011/11/16/converting-from-base-2-to-base-10.html 
+   See https://blogs.sas.com/content/iml/2011/11/16/converting-from-base-2-to-base-10.html
    If any result exceeds safe_cutoff (default 1E9), return a scalar missing value.
-   Example: 
+   Example:
       b10 = convertToBase10(c, 3);
 */
 start convertToBase10(c, base);
    safe_cutoff = 1E9;
    pow = (ncol(c)-1):0;
    factor = base##pow;
-   base10 = (c # factor)[ ,+];  /* c[k-1]*b##(k-1) + ... + c[1]*b##1 + c[0]*b##0 */ 
+   base10 = (c # factor)[ ,+];  /* c[k-1]*b##(k-1) + ... + c[1]*b##1 + c[0]*b##0 */
    if any(base10 > safe_cutoff) then return(.);
    return base10;
 finish;
@@ -131,4 +131,13 @@ start FirstPrimes(n);
    return ( p[1:n] );
 finish;
 
-store module=(logbase numDigBase convertFromBase10 convertToBase10 FirstPrimes);
+/* return the next prime that is greater than or equal to d <= 1000 */
+start nextPrime(d);
+   if d <= 2 then return(2);
+   p = FirstPrimes(d);
+   idx = loc(p>=d);
+   return(  p[idx[1]] );
+finish;
+
+
+store module=(logbase numDigBase convertFromBase10 convertToBase10 FirstPrimes nextPrime);

@@ -23,33 +23,33 @@ start f_sobolG(x, c, u);
    return( prod( (abs(4*x - 2) + c) / (1 + c) ) );
 finish;
 
-/* #2: Genz Oscillatory (Genz, 1984) 
+/* #2: Genz Oscillatory (Genz, 1984)
    Smooth, periodic sign changes */
 start f_oscillatory(x, c, u);
    twopi = 2 * constant('pi');
    return( cos(twopi * u[1] + x * T(c)) );
 finish;
 
-/* #3: Genz Product Peak 
+/* #3: Genz Product Peak
    Smooth, sharp interior spike at u */
 start f_prodPeak(x, c, u);
    return( prod( 1 / (c##(-2) + (x - u)##2) ) );
 finish;
 
-/* #4: Genz Corner Peak 
+/* #4: Genz Corner Peak
    Smooth, steep boundary peak at 0 */
 start f_cornerPeak(x, c, u);
    d = ncol(x);
    return( (1 + x * T(c)) ## (-(d + 1)) );
 finish;
 
-/* #5: Genz Gaussian 
+/* #5: Genz Gaussian
   smooth separable bell peak at u */
 start f_gaussian(x, c, u);
    return( exp( -sum( (c # (x - u))##2 ) ) );
 finish;
 
-/* #6: Genz Continuous (C^0) 
+/* #6: Genz Continuous (C^0)
    Non-differentiable creases along x_j = u_j */
 start f_continuous(x, c, u);
    return( exp( -sum( c # abs(x - u) ) ) );
@@ -314,8 +314,8 @@ rowIdx = 0;
 
 do dIdx = 1 to nrow(dims);
    d = dims[dIdx];
-   ptsKuo  = korobovLattice(d, 4096);
-   ptsGenz = korobovLattice(d, 5003);
+   ptsKuo  = korobov(d, 4096);
+   ptsGenz = korobov(d, 5003);
 
    uBase = randfun(1 || d, "Uniform");
    cBase = randfun(1 || d, "Uniform");
@@ -369,7 +369,7 @@ quit;
      t_{B-1} distribution. We use the 99% critical value (alpha = 0.01) rather
      than 95% so that a valid implementation does not fail spuriously from a 1-in-20
      random fluctuation while still catching any systematic shift or wrapping bias.
-     
+
    Test B: Consistency Between Unshifted Estimate I0 and Shifted Replicates
      The deterministic estimate I0 is a single N-point QMC evaluation, so its
      discrepancy from the ensemble mean meanB scales with the single-replicate
@@ -474,10 +474,10 @@ do dIdx = 1 to nrow(dims);
       if methodIdx = 1 then
          pts0 = sobol(d, M - 1);
       else if methodIdx = 2 then
-         pts0 = korobovLattice(d, M);
+         pts0 = korobov(d, M);
       else do;
          M = 5003;
-         pts0 = korobovLattice(d, M);
+         pts0 = korobov(d, M);
       end;
 
       estB = j(B, 1, .);

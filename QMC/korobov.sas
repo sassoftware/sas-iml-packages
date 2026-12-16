@@ -27,15 +27,15 @@
 
    This implementation uses the following modules:
    1. korobovPrimeGenerator(dim, numPts) [Helper: look up optimal prime-table multiplier a (d <= 31)]
-   2. korobov(dim, numPts, multiplier)   [Core: generate classical rank-1 Korobov lattice in [0,1)^d]
+   2. korobovLat(dim, numPts, multiplier)   [Core: generate classical rank-1 Korobov lattice in [0,1)^d]
    3. extkorobov(dim, numPts)            [Core: generate CBC sequence prefix (d <= 100, 1 <= N <= 2^20)]
-   4. korobovLattice(dim, numPts)        [Main driver routine that calls either extkorobov or korobov]
+   4. korobov(dim, numPts)        [Main driver routine that calls either extkorobov or korobov]
 */
 
 proc iml;
 
 /*----------------------------------------------------------------------
-  korobov: Classical rank-1 Korobov lattice in [0, 1)^d.
+  korobovLat: Classical rank-1 Korobov lattice in [0, 1)^d.
   Generates N points along z = (1, a, a^2 mod N, ..., a^(d-1) mod N)
   wrapped modulo N into the unit hypercube.
 
@@ -48,7 +48,7 @@ proc iml;
                      (matching extkorobov/halton/sobol); 1 puts it last
                      (Kroese, Taimre, & Botev Handbook order).
   ----------------------------------------------------------------------*/
-start korobov(dim, numPts, multiplier, putZeroRowLast=0);
+start korobovLat(dim, numPts, multiplier, putZeroRowLast=0);
    if numPts < 2 | dim < 1 | multiplier < 1 | multiplier >= numPts then return(.);
    if gcd(multiplier, numPts) ^= 1 then return(.);
    if numPts * multiplier >= constant('exactint') then return(.);
@@ -108,7 +108,7 @@ finish;
   Return an optimal Korobov generator scalar a in {1, ..., N-1} with gcd(a, N) = 1.
   Looks up (N, d) in the Genz/Bretz / L'Ecuyer-Lemieux prime table (1 <= d <= 31);
   Only certain prime values for N are supported, the each as approx twice the previous.
-  This is used as an internal helper for korobov.
+  This is used as an internal helper for korobovLat.
   ----------------------------------------------------------------------*/
 start korobovPrimeGenerator(dim, numPts);
    if numPts < 2 | dim < 1 then return(.);
@@ -157,26 +157,26 @@ finish;
 
 
 /*
-  korobovLattice: QMC lattice/sequence driver in [0, 1)^d.
+  korobov: QMC lattice/sequence driver in [0, 1)^d.
   Inputs are integer 1 <= d <= 100 and N >= 2.
-  - For d = 1: returns a uniform 1/N grid via korobov(1, N, 1),
+  - For d = 1: returns a uniform 1/N grid via korobovLat(1, N, 1),
     subject to the classical core's exact-integer guards.
   - For 2 <= d <= 31 and Genz/L'Ecuyer table primes: uses precomputed
-    Korobov multipliers via korobov().
+    Korobov multipliers via korobovLat().
   - Otherwise: uses Kuo's extensible base-2 CBC sequence via extkorobov(),
     with an intentional per-replicate limit of N <= 2^20 = 1048576.
     Powers of two give complete lattices; other supported sizes give prefixes.
     CBC requests above the limit return missing.
-  Depends: extkorobov, korobov, korobovPrimeGenerator
+  Depends: extkorobov, korobovLat, korobovPrimeGenerator
 */
-start korobovLattice(dim, numPts);
+start korobov(dim, numPts);
    if numPts < 2 | dim < 1 | dim > 100 then return(.);
 
    /* 1. Use prime-table Korobov lattice when (dim, numPts) is in table */
    if dim <= 31 then do;
       a = korobovPrimeGenerator(dim, numPts);
       if ^cmiss(a) then
-         return( korobov(dim, numPts, a, 0) );
+         return( korobovLat(dim, numPts, a, 0) );
    end;
 
    /* 2. Otherwise use Kuo's CBC prefix, subject to extkorobov's N <= 2^20 limit */
@@ -195,4 +195,4 @@ finish;
 start korobovShift(points, u);
    return( mod(points + u, 1) );
 finish;
-store module=(korobov extkorobov korobovPrimeGenerator korobovLattice korobovShift);
+store module=(korobovLat extkorobov korobovPrimeGenerator korobov korobovShift);

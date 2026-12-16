@@ -1,8 +1,10 @@
 /*
    faure: Generate a Faure low-discrepancy sequence using Pascal transforms.
    Inputs:
-      base      - Prime integer >= 2 and >= dim.
-      dim - Positive integer number of coordinates.
+      base   - Prime integer >= 2 and >= dim.  In practice, choose
+               base = "NextPrime(dim)", which is the smallest prime
+               greater than or equal to dim.
+      dim    - Positive integer number of coordinates.
       numPts - Positive integer final sequence index, not the row count.
    Output: (numPts+1) x dim matrix in [0,1), containing sequence
            indices 0 through numPts, including the initial all-zero row.
