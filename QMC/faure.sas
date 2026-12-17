@@ -1,5 +1,5 @@
 /*
-   faure: Generate a Faure low-discrepancy sequence using Pascal transforms.
+   faure_KTB: Generate a Faure low-discrepancy sequence using Pascal transforms.
    Inputs:
       base   - Prime integer >= 2 and >= dim.  In practice, choose
                base = "NextPrime(dim)", which is the smallest prime
@@ -11,7 +11,7 @@
    Depends: cbe()
 */
 /* vectorized version */
-start faure(base, dim, numPts);
+start faure_KTB(base, dim, numPts);
    /* 1. Base-b digit matrix.
       cbe() puts the most significant coefficients on the left, unlike the
       least-significant-first internal digits in the MATLAB faure() from
@@ -44,33 +44,4 @@ start faure(base, dim, numPts);
    return(points);
 finish;
 
-/*
-start faure_orig(base, dim, numPts);
-   numDigits = numDigBase(numPts, base);
-   transform = j(numDigits, numDigits, 0);
-   do columnIndex = 1 to numDigits;
-      do rowIndex = 1 to columnIndex;
-         transform[rowIndex, columnIndex] =
-            mod(comb(columnIndex - 1, rowIndex - 1), base);
-      end;
-   end;
-   transform = T(transform);
-   digits = repeat(T(0:numPts), 1, numDigits);
-   do digitIdx = 1 to numDigits - 1;
-      digits[ , digitIdx] = mod(digits[ , digitIdx], base);
-      digits[ , (digitIdx + 1):numDigits] =
-         floor(digits[ , (digitIdx + 1):numDigits] / base);
-   end;
-   weights = repeat(1 / (base##(1:numDigits)), numPts + 1, 1);
-   weightedDigits = weights # digits;
-   points = j(numPts + 1, dim, 0);
-   points[ , 1] = weightedDigits[ , +];
-   do dimIdx = 2 to dim;
-      digits = mod(digits * transform, base);
-      weightedDigits = weights # digits;
-      points[ , dimIdx] = weightedDigits[ , +];
-   end;
-   return(points);
-finish;
-*/
-store module=(faure);
+store module=(faure_KTB);

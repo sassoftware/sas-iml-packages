@@ -7,7 +7,7 @@ proc iml;
 %include "../hammersley.sas";
 
 bases = {2 3 5};
-points = hammersley(bases, 4);
+points = hammersley(4, bases);
 correct = {0 0 0} //
           {0.25 0 0} //
           {0.5 0.5 0.333333333333} //
@@ -15,15 +15,15 @@ correct = {0 0 0} //
 run check_test("hammersley: source point ordering", points, correct);
 
 
-actual = hammersley(2, 4);
+actual = hammersley(4, 2);
 correct = {0, 1, 2, 3} / 4;
 run check_test("hammersley: one dimension", actual, correct, 0);
 
-actual = hammersley(bases, 1);
+actual = hammersley(1, bases);
 correct = j(1, 3, 0);
 run check_test("hammersley: single point", actual, correct, 0);
 
-actual = hammersley({2 3 7}, 4);
+actual = hammersley(4, {2 3 7});
 run check_test("hammersley: last base unused in source", actual, points);
 
 actual = all(points >= 0 & points < 1);
@@ -32,7 +32,7 @@ run check_test("hammersley: unit hypercube", actual, correct, 0);
 
 numPoints = 1000;
 bases = FirstPrimes(10);
-h = hammersley(bases, numPoints);
+h = hammersley(numPoints, bases);
 actual = h[,1];
 correct = T(0:(numPoints - 1)) / numPoints;
 run check_test("hammersley: First column", actual, correct);

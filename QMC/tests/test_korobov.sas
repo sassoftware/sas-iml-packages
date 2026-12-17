@@ -67,39 +67,39 @@ run check_test("extkorobov: N=50 slice matches N=64 prefix (d=40)",  pts64[1:50,
 run check_test("extkorobov: N=64 prefix preserved in N=100 (d=40)", pts100[1:64, ], pts64,  0);
 
 
-/*--- 3. korobov(dim, numPts) Dispatcher Routing ---*/
+/*--- 3. korobov_KTB(dim, numPts) Dispatcher Routing ---*/
 /* d=1 uses exact 1/N uniform grid via korobovLat(1, N, 1) for any N >= 2 */
-run check_test("korobov: d=1 non-prime N=6 uses uniform 1/N grid",
-               korobov(1, 6), korobovLat(1, 6, 1, 0), 0);
+run check_test("korobov_KTB: d=1 non-prime N=6 uses uniform 1/N grid",
+               korobov_KTB(1, 6), korobovLat(1, 6, 1, 0), 0);
 
 /* Table prime N=1249 and d=15 <= 31 routes to prime table + korobovLat */
-run check_test("korobov: Genz prime table routing (d=15, N=1249)",
-               korobov(15, 1249), korobovLat(15, 1249, 24, 0), 0);
+run check_test("korobov_KTB: Genz prime table routing (d=15, N=1249)",
+               korobov_KTB(15, 1249), korobovLat(15, 1249, 24, 0), 0);
 
 /* Composite N=100 (non-power-of-2, non-prime) routes to extkorobov */
-run check_test("korobov: composite N=100 routes to extkorobov (d=10)",
-               korobov(10, 100), extkorobov(10, 100), 0);
+run check_test("korobov_KTB: composite N=100 routes to extkorobov (d=10)",
+               korobov_KTB(10, 100), extkorobov(10, 100), 0);
 
 /* Non-Genz prime N=257 routes to extkorobov */
-run check_test("korobov: non-Genz prime N=257 routes to extkorobov (d=12)",
-               korobov(12, 257), extkorobov(12, 257), 0);
+run check_test("korobov_KTB: non-Genz prime N=257 routes to extkorobov (d=12)",
+               korobov_KTB(12, 257), extkorobov(12, 257), 0);
 
 /* Genz prime N=157 with d=32 > 31 now falls through cleanly to extkorobov */
-run check_test("korobov: d=32 > 31 with N=157 falls through to extkorobov",
-               korobov(32, 157), extkorobov(32, 157), 0);
+run check_test("korobov_KTB: d=32 > 31 with N=157 falls through to extkorobov",
+               korobov_KTB(32, 157), extkorobov(32, 157), 0);
 
 /* High-dimensional non-power-of-2 N=300 in d=75 routes to extkorobov */
-run check_test("korobov: high-dim d=75, N=300 routes to extkorobov",
-               korobov(75, 300), extkorobov(75, 300), 0);
+run check_test("korobov_KTB: high-dim d=75, N=300 routes to extkorobov",
+               korobov_KTB(75, 300), extkorobov(75, 300), 0);
 
 /* Out-of-bounds guards (d > 100 or N < 2) still return missing */
-run check_test("korobov: rejects d=101 > 100", cmiss(korobov(101, 50)), 1, 0);
-run check_test("korobov: rejects N=1 < 2",     cmiss(korobov(5, 1)),    1, 0);
+run check_test("korobov_KTB: rejects d=101 > 100", cmiss(korobov_KTB(101, 50)), 1, 0);
+run check_test("korobov_KTB: rejects N=1 < 2",     cmiss(korobov_KTB(5, 1)),    1, 0);
 
 
 /*--- 4. End-to-End QMC Integration for a Non-Power-of-2, Non-Genz Sample Size ---*/
 /* d=20, N=5000 (composite): integral of exp(mean(x)) over [0,1]^20 */
-X20 = korobov(20, 5000);
+X20 = korobov_KTB(20, 5000);
 f_exp = exp(X20[, :]);
 exact_exp = (20 * (exp(1/20) - 1)) ## 20;   /* ~ 1.651599 */
 run check_test("QMC integral (d=20, N=5000 composite): exp of coordinate mean",
@@ -121,34 +121,34 @@ run check_test("extkorobov: exact 1D stratification across d=100, N=512", maxStr
 run check_test("extkorobov: rejects d=101", cmiss(extkorobov(101, 64)), 1, 0);
 
 /* Power-of-2 N = 2^21 exceeds CBC max sample size (1048576) */
-run check_test("korobov: rejects N=2^21 > 1048576 (d=5)",
-               cmiss(korobov(5, 2097152)), 1, 0);
+run check_test("korobov_KTB: rejects N=2^21 > 1048576 (d=5)",
+               cmiss(korobov_KTB(5, 2097152)), 1, 0);
 
 /*--- 5. High-Dimensional QMC Integration Accuracy Benchmarks ---*/
 /* Benchmark 1 (d=20, N=2503 prime table): exp of coordinate mean */
-X20 = korobov(20, 2503);
+X20 = korobov_KTB(20, 2503);
 f_exp = exp(X20[, :]);
 exact_exp = (20 * (exp(1/20) - 1)) ## 20;   /* ~ 1.651599 */
 run check_test("QMC integral (d=20, N=2503 prime): exp of coordinate mean", mean(f_exp), exact_exp, 1E-3);
 
 /* Benchmark 2 (d=20): verify QMC error decays across prime-table sizes for Genz oscillatory cosine */
 exact_osc = ((sin(0.25) / 0.25) ## 20) * cos(5);
-X_small = korobov(20, 2503);
+X_small = korobov_KTB(20, 2503);
 err_small = abs(mean(cos(0.5 * abs(2 * X_small - 1)[, +])) - exact_osc);
-X_large = korobov(20, 20011);
+X_large = korobov_KTB(20, 20011);
 err_large = abs(mean(cos(0.5 * abs(2 * X_large - 1)[, +])) - exact_osc);
 run check_test("QMC convergence (d=20): N=20011 beats N=2503 by >5x",
                (err_large < err_small / 5), 1, 0);
 *print err_small err_large;
 
 /* Benchmark 3 (d=50, N=8192 CBC lattice): Roos-Arnold quadratic product, exact = 1 */
-X50 = korobov(50, 8192);
+X50 = korobov_KTB(50, 8192);
 w50 = 1 / ((1:50) ## 2);
 f_quad = (1 + 3 * ((X50 ## 2) - 1/3) # w50)[, #];
 run check_test("QMC integral (d=50, N=8192 CBC): quadratic product = 1", mean(f_quad), 1, 5E-4);
 
 /* Benchmark 4 (d=100, N=16384 max dimension): Sobol g-function, exact = 1 */
-X100 = korobov(100, 16384);
+X100 = korobov_KTB(100, 16384);
 a100 = (1:100) ## 2;
 f_sobol = ((abs(4 * X100 - 2) + a100) / (1 + a100))[, #];
 run check_test("QMC integral (d=100, N=16384 CBC): Sobol g-function = 1", mean(f_sobol), 1, 2E-4);
@@ -158,7 +158,7 @@ run check_test("QMC integral (d=100, N=16384 CBC): Sobol g-function = 1", mean(f
 /* Randomized QMC (Cranley-Patterson shifts) for 20D Genz oscillatory integral */
 call randseed(2026);
 d = 20; N = 2503; B = 10;
-X20 = korobov(d, N);
+X20 = korobov_KTB(d, N);
 exact_osc = ((sin(0.25) / 0.25) ## d) * cos(0.5 * d / 2);   /* 0.2302153 */
 
 est = j(B, 1, .);

@@ -6,7 +6,6 @@ proc iml;
 %include "../cbe.sas";
 %include "../vdc.sas";
 %include "../randshift.sas";
-%include "../sobmat.sas";
 %include "../sobol.sas";
 
 /*----------------------------------------------------------------------
@@ -39,7 +38,7 @@ E_L2_MC   = j(nSteps, 1, .);
 
 do i = 1 to nSteps;
    N = N_vals[i];
-   pts = halton(bases, N);
+   pts = halton_KTB(bases, N);
    L2_Halton[i] = L2StarDiscrepancy(pts);
    E_L2_MC[i]   = sqrt( (2##(-d) - 3##(-d)) / N );
 end;
@@ -69,11 +68,11 @@ run check_test("L2Star: 5D Halton efficiency gain grows with N", improvesOverN, 
   ----------------------------------------------------------------------*/
 dim = 5;
 numPts = 1000;
-pts = sobol(dim, numPts - 1);
+pts = sobol_KTB(dim, numPts - 1);
 L2_Sobol = L2StarDiscrepancy(pts);
 E_L2_MC = sqrt((2##(-dim) - 3##(-dim)) / numPts);
 isBetterThanMC = (L2_Sobol < 0.5 * E_L2_MC);
-run check_test("sobol: 5D L2-star discrepancy well below MC", isBetterThanMC, 1, 0);
+run check_test("sobol_KTB: 5D L2-star discrepancy well below MC", isBetterThanMC, 1, 0);
 
 /*----------------------------------------------------------------------
   TEST 4: Cranley-Patterson Shifted 2D Halton Discrepancy
@@ -82,7 +81,7 @@ call randseed(12345);
 bases = {2 3};
 dim = ncol(bases);
 numPts = 1000;
-pts = halton(bases, numPts);
+pts = halton_KTB(bases, numPts);
 E_L2_MC = sqrt((2##(-dim) - 3##(-dim)) / numPts);
 do trial = 1 to 3;
    shifted = randShift(pts);

@@ -1,10 +1,8 @@
 proc iml;
 %include "../vdc.sas";
 %include "../halton.sas";
-%include "../hammersley.sas";
 %include "../faure.sas";
 %include "../sobol.sas";
-%include "../sobmat.sas";
 %include "../cbe.sas";
 %include "../korobov.sas";
 %include "../convertbase.sas";
@@ -242,8 +240,8 @@ rowIdx = 0;
 
 do dIdx = 1 to nrow(dims);
    d = dims[dIdx];
-   ptsHalton = halton(primes20[1:d], M);
-   ptsSobol  = sobol(d, M - 1); /* M points: indices 0 .. M-1 */
+   ptsHalton = halton_KTB(primes20[1:d], M);
+   ptsSobol  = sobol_KTB(d, M - 1); /* M points: indices 0 .. M-1 */
 
    uBase = randfun(1 || d, "Uniform");
    cBase = randfun(1 || d, "Uniform");
@@ -314,8 +312,8 @@ rowIdx = 0;
 
 do dIdx = 1 to nrow(dims);
    d = dims[dIdx];
-   ptsKuo  = korobov(d, 4096);
-   ptsGenz = korobov(d, 5003);
+   ptsKuo  = korobov_KTB(d, 4096);
+   ptsGenz = korobov_KTB(d, 5003);
 
    uBase = randfun(1 || d, "Uniform");
    cBase = randfun(1 || d, "Uniform");
@@ -408,7 +406,7 @@ c = cBase * (3.515 / sqrt(ssq(cBase))); /* Genz Gaussian normalization */
 exactVal = exactIntegral("f_gaussian", c, uBase);
 
 /* 1. Unshifted Halton estimate */
-pts0 = halton(primes5, N);
+pts0 = halton_KTB(primes5, N);
 I0 = qmcQuadRow("f_gaussian", pts0, c, uBase);
 
 /* 2. B independent Cranley-Patterson shifted estimates */
@@ -472,12 +470,12 @@ do dIdx = 1 to nrow(dims);
    do methodIdx = 1 to ncol(methods);
       M = 4096;
       if methodIdx = 1 then
-         pts0 = sobol(d, M - 1);
+         pts0 = sobol_KTB(d, M - 1);
       else if methodIdx = 2 then
-         pts0 = korobov(d, M);
+         pts0 = korobov_KTB(d, M);
       else do;
          M = 5003;
-         pts0 = korobov(d, M);
+         pts0 = korobov_KTB(d, M);
       end;
 
       estB = j(B, 1, .);

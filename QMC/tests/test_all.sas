@@ -4,7 +4,6 @@
 %include "test_hammersley.sas";
 %include "test_faure.sas";
 %include "test_sobol.sas";
-%include "test_sobmat.sas";
 %include "test_cbe.sas";
 %include "test_korobov.sas";
 %include "test_convertbase.sas";
