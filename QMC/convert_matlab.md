@@ -10,6 +10,9 @@
   Initial translations followed the source loops; subsequent vectorization
   replaced several loops with equivalent matrix operations.
 - Each source file defines its IML module and stores it with `store module=(...)`.
+- `hammersley(numPts, bases)` uses point-count-first argument order.
+  This signature was changed inline; there is no `hammersley_KTB` function.
+  Point ordering and the dependency on `halton_KTB` are unchanged.
 - Individual tests live in `QMC/tests` and share `check_test`.
   Successful checks are silent; failures print the test name and both results.
 - Run tests from `QMC/tests` so their relative `%include`
@@ -167,7 +170,7 @@ with no SAS errors, warnings, or failed assertions.
 | 4 | `hammersley.m` | `hammersley.sas` | DONE; vector assignments and Halton coordinates | complete |
 | 5 | `faure.m` | `faure.sas` | DONE; vectorized Pascal construction, digits, and weighted evaluation | complete |
 | 6 | `cbe.m` | `cbe.sas` | DONE; vectorized scalar/vector digit conversion | complete |
-| 7 | `sobmat.m` | `sobmat.sas` | DONE; packed generating matrices and coefficient-shape fix | complete |
+| 7 | `sobmat.m` | `sobol.sas` (`sobmat` helper) | DONE; packed generating matrices and coefficient-shape fix; tests merged into `tests/test_sobol.sas` | complete |
 | 8 | `sobol.m` | `sobol.sas` | DONE; vectorized binary digits and weighted evaluation | complete |
 | 9 | `korobov.m` | `korobov.sas` | Replacement core, prime lookup, driver, and shift implemented; temporary KTB files not shipped | clean-session aggregate and replacement runs user-confirmed 2026-12-14; replacement batch run also verified |
 | 10 | `extkorobov.m` | `korobov.sas` (CBC replacement) | Uses Kuo's fixed CBC vector, not powers of a scalar multiplier; separate implementation file removed | clean-session aggregate and replacement runs user-confirmed 2026-12-14; replacement batch run also verified |
@@ -178,7 +181,7 @@ with no SAS errors, warnings, or failed assertions.
   comparison files during development. Those files are not shipped. The separate
   `extkorobov.sas` and `tests/test_extkorobov.sas` files have been removed.
   Both replacement module names are defined in `korobov.sas`.
-- The replacement `korobov(dim, numPts, multiplier, putZeroRowLast=0)`
+- The replacement core `korobovLat(dim, numPts, multiplier, putZeroRowLast=0)`
   returns an `N` by `d` classical rank-1 lattice. It defaults to zero-first
   ordering; the optional flag restores Handbook zero-last ordering. It uses
   an outer product, checks multiplier range and coprimality, and guards
@@ -194,7 +197,7 @@ with no SAS errors, warnings, or failed assertions.
   preserves prefixes whenever `N` increases. Powers of two give complete
   rank-1 lattices; other sizes give sequence prefixes. Unlike the legacy
   routine, it takes no multiplier.
-- `korobovLattice(dim, numPts)` requires dimensions 1 through 100 and `N >= 2`.
+- `korobov_KTB(dim, numPts)` requires dimensions 1 through 100 and `N >= 2`.
   It first tries the prime-table helper for dimensions up to 31, including
   the dimension-one uniform-grid shortcut, and otherwise uses CBC subject
   to its `2^20` limit. No on-the-fly generator search is intended or required;
@@ -346,13 +349,13 @@ describes the code, not a measured performance guarantee.
 | --- | --- | --- |
 | `cbe` | Single source for batch digit extraction with broadcast positional powers | No duplicate active expansion remains |
 | `vdc` | CBE digit matrix and reversed-power weights; no point loop or digit-column reversal | Optional matrix-vector weighted sum instead of the weighted temporary matrix |
-| `faure`, `sobol` | CBE digit matrices and aligned transforms with weight-column matrix products | Coordinate loops remain intentionally; consider blocks only if profiling justifies them |
+| `faure_KTB`, `sobol_KTB` | CBE digit matrices and aligned transforms with weight-column matrix products | Coordinate loops remain intentionally; consider blocks only if profiling justifies them |
 | `sobmat` | Uses vectorized `cbe`; coefficient orientation corrected | The final packing loop could batch conversions and align bits per column; keep the dependent XOR recurrence |
-| `halton`, `hammersley` | Inherit vectorized VDC; Hammersley already uses vector assignments | Halton retains a small loop over bases; no local Hammersley point loop remains |
+| `halton_KTB`, `hammersley` | Inherit vectorized VDC; Hammersley already uses vector assignments | Halton retains a small loop over bases; no local Hammersley point loop remains |
 | `convertFromBase10` | Rounding and cutoff compatibility wrapper around `cbe` | No separate digit-expansion loop remains |
 | `logbase`, `numDigBase`, `convertToBase10` | Array operations, indexed assignments, and row reductions | A matrix-vector product could avoid the weighted temporary in `convertToBase10` |
 | `FirstPrimes`, `nbe` | Prime lookup is already vectorized; `nbe` is unused by active sequences | No current optimization priority for the legacy carry loop |
-| `korobov`, `extkorobov` | Both classical and CBC point evaluation use outer products | Retain the classical modular generator recurrence; no replicated CBC matrices remain |
+| `korobovLat`, `extkorobov` | Both classical and CBC point evaluation use outer products | Retain the classical modular generator recurrence; no replicated CBC matrices remain |
 
 Future changes should preserve single-point behavior, base-power boundaries,
 digit orientation, output shape, and source-specific ordering. Benchmark time
@@ -373,15 +376,15 @@ multi-coordinate temporary matrices can be large. Block points where needed.
 - The MATLAB `hammersley` source shifts the Halton coordinates down one row and
   does not use the last supplied base. Preserve this convention in the draft;
   decide later whether to use the usual unshifted Hammersley construction.
-- `faure` returns `numPts+1` points, indexed from zero through `numPts`.
+- `faure_KTB` returns `numPts+1` points, indexed from zero through `numPts`.
   Its digit matrix is most-significant-first from `cbe`, matched to a Pascal
   transform with reversed row/column order and reversed positional weights.
-- `sobol` also returns `N+1` points in ordinary binary-index order, not Gray-code
+- `sobol_KTB` also returns `N+1` points in ordinary binary-index order, not Gray-code
   order. Its CBE digit columns are aligned with reversed input columns of each
   direction block. Request `N=2^m-1` to obtain a complete block of `2^m` points.
 - IML has no three-dimensional matrices. `sobmat(d,r)` therefore returns an
   `r` by `r*d` matrix of adjacent blocks. Dimension `k` occupies columns
-  `(k-1)*r + (1:r)`; `sobol` reads that layout. This is the draft's one output
+  `(k-1)*r + (1:r)`; `sobol_KTB` reads that layout. This is the draft's one output
   representation change from MATLAB, also called a flattened matrix format.
 - The source Sobol table has 53 polynomials but only 20 rows of initial values;
   use dimensions 1 through 20. The tables are retained without replacement.
@@ -393,16 +396,16 @@ multi-coordinate temporary matrices can be large. Block points where needed.
   without modifying the caller. Zero requires one digit, and shorter values
   are padded on the left. It depends on `numDigBase`, unlike the older scalar
   remainder-based implementation.
-- The replacement `korobov` defaults to indices `0:(N-1)` (origin first);
+- The replacement core `korobovLat` defaults to indices `0:(N-1)` (origin first);
   `putZeroRowLast=1` selects source order `1:N`. The replacement `extkorobov`
   uses base-2 VDC order and a fixed CBC vector, not the source's
   multiplier-power generator. The original MATLAB files remain the source
   reference for that older construction.
-- The active dependency chains include `halton -> vdc -> cbe`,
-  `hammersley -> halton`, `faure -> cbe`, and both `sobol -> cbe` and
-  `sobol -> sobmat -> cbe`. The compatibility path is
+- The active dependency chains include `halton_KTB -> vdc -> cbe`,
+  `hammersley -> halton_KTB`, `faure_KTB -> cbe`, and both `sobol_KTB -> cbe` and
+  `sobol_KTB -> sobmat -> cbe`. The compatibility path is
   `convertFromBase10 -> cbe -> numDigBase -> logbase`.
-  `extkorobov` uses `vdc`. `korobovLattice` calls the
+  `extkorobov` uses `vdc`. `korobov_KTB` calls the
   replacement lattice modules and prime helper; `korobovShift` is standalone.
   Load the utility modules and `cbe` before executing
   dependent routines; `cbe` does not call the compatibility converter.

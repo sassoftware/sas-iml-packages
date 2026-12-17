@@ -1,5 +1,5 @@
 /*
-   halton: Generate a multidimensional Halton sequence.
+   halton_KTB: Generate a multidimensional Halton sequence.
    Inputs:
       bases     - Nonempty vector of integer bases >= 2;
                   Use pairwise coprime bases, typically the first d prime numbers.
@@ -8,7 +8,7 @@
            Each column is a van der Corput sequence; the first row is zero.
    Depends: vdc()
 */
-start halton(bases, numPts);
+start halton_KTB(bases, numPts);
    dim = nrow(bases) * ncol(bases);
    points = j(numPts, dim, 0);
    do i = 1 to dim;
@@ -16,5 +16,5 @@ start halton(bases, numPts);
    end;
    return(points);
 finish;
-store module=(halton);
+store module=(halton_KTB);
 

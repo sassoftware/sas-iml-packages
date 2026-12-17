@@ -14,7 +14,7 @@ do j = 1 to ncol(dim);
    bases = FirstPrimes(d);
    do i = 1 to ncol(numPtsVec);
       numPts = numPtsVec[i];
-      original = halton(bases, numPts);
+      original = halton_KTB(bases, numPts);
       do trial = 1 to 3;
          points = randShift(original);
          label = cat("randShift: d=", strip(char(d)),
