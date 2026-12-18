@@ -1,14 +1,20 @@
 /*
-   sobol_KTB: Generate a base-2 Sobol sequence in binary-index order.
+   sobol: Generate a base-2 Sobol sequence in binary-index order.
    Inputs:
+      numPts - Positive integer number of points (rows).
       dim - Positive integer number of coordinates, at most 20
                   as supported by sobmat.
-      numPts - Positive integer final sequence index, not the row count.
-   Output: (numPts+1) x dim matrix in [0,1), containing sequence
-           indices 0 through numPts, including the initial all-zero row.
-   Depends: cbe(), sobmat()
+   Output: numPts x dim matrix in [0,1), containing sequence
+           indices 0 through numPts-1, including the initial all-zero row.
+   Depends: cbe(), sobmat(), ValidQMCArgs()
+   TO DO: In sobmat, replace the current direction-number data with the
+          first 100 rows of **`new-joe-kuo-6.21201`** from
+          Kuo's website (https://web.maths.unsw.edu.au/~fkuo/sobol/).
 */
-start sobol_KTB(dim, numPts);
+start sobol(numPts, dim);
+   if ^ValidQMCArgs(numPts, dim) then return(.);
+   if dim > 20 then return(.);
+
    base = 2;
 
    /* 1. Base-2 digit matrix.
@@ -17,7 +23,7 @@ start sobol_KTB(dim, numPts);
       the Handbook of Monte Carlo Methods. Direction-block input columns
       below are reordered; output weights and sequence points are unchanged.
    */
-   digits = cbe(T(0:numPts), base);
+   digits = cbe(T(0:(numPts - 1)), base);
    if cmiss(digits[1]) then return(.);
    numDigits = ncol(digits);
    reverse = numDigits:1;
@@ -26,7 +32,7 @@ start sobol_KTB(dim, numPts);
    weights = base ## -T(1:numDigits);
 
    matrixBlocks = sobmat(dim, numDigits);
-   points = j(numPts + 1, dim, 0);
+   points = j(numPts, dim, 0);
 
    do dimIdx = 1 to dim;
       columns = (dimIdx - 1) * numDigits + (1:numDigits);
@@ -105,4 +111,4 @@ start sobmat(dim, numDigits);
    end;
    return(matrices);
 finish;
-store module=(sobol_KTB sobmat);
+store module=(sobol sobmat);

@@ -2,7 +2,7 @@
    faure_KTB: Generate a Faure low-discrepancy sequence using Pascal transforms.
    Inputs:
       base   - Prime integer >= 2 and >= dim.  In practice, choose
-               base = "NextPrime(dim)", which is the smallest prime
+               base = "nextPrime(dim)", which is the smallest prime
                greater than or equal to dim.
       dim    - Positive integer number of coordinates.
       numPts - Positive integer final sequence index, not the row count.
@@ -40,8 +40,30 @@ start faure_KTB(base, dim, numPts);
       digits = mod(digits * transform, base);
       points[ , dimIdx] = digits * weights;
    end;
-
    return(points);
 finish;
 
-store module=(faure_KTB);
+/*
+   faure: Generate a Faure low-discrepancy sequence in [0,1)^d.
+   Inputs:
+      numPts - Positive integer number of points (rows).
+      dim    - Positive integer dimension (columns), at most 1000.
+   Uses nextPrime(dim), the smallest prime >= dim, as the base.
+   The dimension limit comes from nextPrime's supported input range.
+   Output: numPts x dim matrix in [0,1), indices 0 through numPts-1,
+           with the all-zero point in row 1.
+   Depends: faure_KTB, nextPrime, ValidQMCArgs
+*/
+start faure(numPts, dim);
+   if ^ValidQMCArgs(numPts, dim) then return(.);
+
+   bVal = nextPrime(dim);
+   if cmiss(bVal) then return(.);
+
+   if numPts = 1 then
+      return( j(1, dim, 0) );
+
+   /* Pass numPts - 1 because faure_KTB generates indices 0 .. maxIdx */
+   return( faure_KTB(bVal, dim, numPts - 1) );
+finish;
+store module=(faure_KTB faure);

@@ -6,32 +6,32 @@ This repo contains SAS IML functions for the generation of quasi-random sequence
 
 # IML Functions for Quasi-Random Sequences in Dimension d
 
-- FAURE_KTB(b, d, N) : Generates an (N+1)xd matrix where each row is a
-  point in the d-dimensional hypercube. To get N points, pass in N-1 as the third argument.  In practice, choose b = nextPrime(d)
-  for QMC computations.
+- FAURE(N, d) : Generates an Nxd matrix of Faure points in [0,1)^d,
+  including the initial all-zero row. N and d are positive scalar integers.
+  The base b is always nextPrime(d), the smallest prime >= d.
+  The current nextPrime utility supports dimensions through 1000.
 
-- HALTON_KTB(bVec, N) : Generates an Nxd matrix of Halton points in [0,1)^d,
-  where d is the number of elements in bVec. Column j is the base-bVec[j]
-  van der Corput sequence starting at 0, so the first row is all zeros.
-  Choose bVec to contain pairwise coprime integers >= 2, typically the
-  first d primes (e.g., bVec=FirstPrimes(d)).
+- HALTON(N, d) : Generates an Nxd matrix of Halton points in [0,1)^d,
+  where N and d are positive scalar integers and d <= 1000.
+  The coordinate bases are the first d primes, chosen by FirstPrimes(d).
+  Column j is the van der Corput sequence in the jth prime base,
+  starting at 0, so the first row is all zeros.
 
-- HAMMERSLEY(N, bVec) : Generates an Nxd Hammersley point set in [0,1)^d,
-  where N is a positive integer and d is the number of elements in bVec.
+- HAMMERSLEY(N, d) : Generates an Nxd Hammersley point set in [0,1)^d,
+  where N and d are positive integers.
   Column 1 is the uniform grid {0, 1, ..., N-1} / N. For d > 1 and N > 1,
   columns 2 through d contain a zero row followed by the N-1 rows of
-  HALTON_KTB(bVec[1:d-1], N - 1), so those columns are zero in both
-  row 1 and row 2. Pass d integers (bVec[j] >= 2) in bVec to set the dimension d.
-  The first d-1 bases should be pairwise coprime, and bVec[d] is unused.
-  The argument order was changed inline; there is no HAMMERSLEY_KTB function.
+  HALTON(N - 1, d - 1), using the first d-1 primes as bases, so those
+  columns are zero in both row 1 and row 2. For N > 1, d-1 must be
+  at most 1000.
 
-- SOBOL_KTB(d, N) : Generates an (N+1)xd matrix of points in [0,1)^d,
-  including an initial all-zero row. To get N points, pass N-1 as the
-  second argument. The current direction tables support 1 <= d <= 20.
+- SOBOL(N, d) : Generates an Nxd matrix of points in [0,1)^d,
+  including an initial all-zero row. N is a positive integer.
+  The current direction tables support 1 <= d <= 20.
   Points use ordinary binary-index order, not Gray-code order.
-  For QMC computations, choose N = 2^m points and call SOBOL_KTB(d, N-1).
+  For QMC computations, choose N = 2^m points and call SOBOL(N, d).
 
-- KOROBOV_KTB(d, N) : Generates an Nxd matrix of points in [0,1)^d,
+- KOROBOV(N, d) : Generates an Nxd matrix of points in [0,1)^d,
   including an initial all-zero row, for integer 1 <= d <= 100 and N >= 2.
   For 2 <= d <= 31 and N in {157, 313, 619, 1249, 2503, 5003, 10007, 20011},
   it uses Genz/L'Ecuyer prime-table Korobov multipliers. In one dimension,
@@ -43,6 +43,25 @@ This repo contains SAS IML functions for the generation of quasi-random sequence
   For randomized QMC, apply independent random shifts to the point set and
   average the replicate integral estimates.
 
+## Limitation of quasi-random sequences
+
+The current public implementations have the following dimension limits.
+These are implementation limits, not mathematical limits of the sequence families.
+
+| Function | Maximum dimension | Limiting factor |
+|---|---:|---|
+| FAURE | 1000 | Input limit of nextPrime |
+| HALTON | 1000 | FirstPrimes table |
+| HAMMERSLEY | 1001 for N > 1 | Uses HALTON in d-1 coordinates |
+| SOBOL | 20 | Direction-number initialization table |
+| KOROBOV | 100 | Kuo CBC generator vector |
+
+For HAMMERSLEY with N = 1, no prime bases are needed, so the table imposes
+no dimension limit. KOROBOV's Genz/L'Ecuyer prime-table branch supports
+dimensions through 31; dimensions 32 through 100 use CBC. CBC requests are
+limited to N <= 2^20 = 1048576, and KOROBOV requires N >= 2.
+All requests are also subject to numeric safety limits and available memory.
+
 ## MATLAB Source Programs
 
 MATLAB programs from the book *Handbook of Monte Carlo Methods* by Kroese,
@@ -50,6 +69,12 @@ Taimre, and Botev (2011), Wiley Series in Prob and Stat.
 
 The MATLAB programs were downloaded from the
 [Handbook of Monte Carlo Methods repository](https://github.com/burakbayramli/books/tree/master/Handbook_of_Monte_Carlo_Methods_Taimre_Kroese).
+
+The top-level IML functions deviate from the MATLAB calling syntax: they
+take the number of points first and the dimension second, and return exactly
+N rows. Some routines retain a `SeqName_KTB` version (for Kroese, Taimre,
+and Botev) that preserves the MATLAB argument order. These versions can
+also differ from the top-level functions in the number of points that they output.
 
 ## Related References
 

@@ -187,4 +187,15 @@ negativeLogs = logbase({-8 -1}, 2);
 actual = (negativeLogs = .);
 correct = {1 1};
 run check_test("logbase: negative-only input returns missing", actual, correct, 0);
+actual = ValidQMCArgs(1, 1) || ValidQMCArgs(4096, 20);
+run check_test("ValidQMCArgs: positive scalar integers", actual, {1 1}, 0);
+
+invalidArgs = {0 -1 1.5 . .A};
+do i = 1 to ncol(invalidArgs);
+   actual = ValidQMCArgs(invalidArgs[i], 3) || ValidQMCArgs(8, invalidArgs[i]);
+   run check_test(cat("ValidQMCArgs: invalid scalar case ", char(i)), actual, {0 0}, 0);
+end;
+
+actual = ValidQMCArgs({1 2}, 3) || ValidQMCArgs(8, {1, 2});
+run check_test("ValidQMCArgs: nonscalar arguments", actual, {0 0}, 0);
 quit;

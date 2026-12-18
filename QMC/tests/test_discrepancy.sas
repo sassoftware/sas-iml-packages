@@ -28,8 +28,7 @@ run check_test("L2Star: exact single-point 4D formula", actual, correct, 1e-14);
 /*----------------------------------------------------------------------
   TESTS 1 & 2: 5D Halton Convergence Rate & Ratio to Expected MC Baseline
   ----------------------------------------------------------------------*/
-bases = {2, 3, 5, 7, 11};
-d = nrow(bases) * ncol(bases);
+d = 5;
 N_vals = 100 // T(do(1000, 5000, 1000));
 nSteps = nrow(N_vals);
 
@@ -38,7 +37,7 @@ E_L2_MC   = j(nSteps, 1, .);
 
 do i = 1 to nSteps;
    N = N_vals[i];
-   pts = halton_KTB(bases, N);
+   pts = halton(N, d);
    L2_Halton[i] = L2StarDiscrepancy(pts);
    E_L2_MC[i]   = sqrt( (2##(-d) - 3##(-d)) / N );
 end;
@@ -68,20 +67,19 @@ run check_test("L2Star: 5D Halton efficiency gain grows with N", improvesOverN, 
   ----------------------------------------------------------------------*/
 dim = 5;
 numPts = 1000;
-pts = sobol_KTB(dim, numPts - 1);
+pts = sobol(numPts, dim);
 L2_Sobol = L2StarDiscrepancy(pts);
 E_L2_MC = sqrt((2##(-dim) - 3##(-dim)) / numPts);
 isBetterThanMC = (L2_Sobol < 0.5 * E_L2_MC);
-run check_test("sobol_KTB: 5D L2-star discrepancy well below MC", isBetterThanMC, 1, 0);
+run check_test("sobol: 5D L2-star discrepancy well below MC", isBetterThanMC, 1, 0);
 
 /*----------------------------------------------------------------------
   TEST 4: Cranley-Patterson Shifted 2D Halton Discrepancy
   ----------------------------------------------------------------------*/
 call randseed(12345);
-bases = {2 3};
-dim = ncol(bases);
+dim = 2;
 numPts = 1000;
-pts = halton_KTB(bases, numPts);
+pts = halton(numPts, dim);
 E_L2_MC = sqrt((2##(-dim) - 3##(-dim)) / numPts);
 do trial = 1 to 3;
    shifted = randShift(pts);

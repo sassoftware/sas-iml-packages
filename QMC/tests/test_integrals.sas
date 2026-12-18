@@ -225,7 +225,6 @@ load module=_all_;
 /*----------------------------------------------------------------------
   4. Benchmark Driver: Compare Halton vs. Sobol across d in {2,3,5,10,20}
   ----------------------------------------------------------------------*/
-primes20 = FirstPrimes(20);
 dims = {2, 3, 5, 10, 20};
 M = 4096; /* Power of 2 so Sobol forms an exact (t, 12, d)-net */
 
@@ -240,8 +239,8 @@ rowIdx = 0;
 
 do dIdx = 1 to nrow(dims);
    d = dims[dIdx];
-   ptsHalton = halton_KTB(primes20[1:d], M);
-   ptsSobol  = sobol_KTB(d, M - 1); /* M points: indices 0 .. M-1 */
+   ptsHalton = halton(M, d);
+   ptsSobol  = sobol(M, d); /* M points: indices 0 .. M-1 */
 
    uBase = randfun(1 || d, "Uniform");
    cBase = randfun(1 || d, "Uniform");
@@ -312,8 +311,8 @@ rowIdx = 0;
 
 do dIdx = 1 to nrow(dims);
    d = dims[dIdx];
-   ptsKuo  = korobov_KTB(d, 4096);
-   ptsGenz = korobov_KTB(d, 5003);
+   ptsKuo  = korobov(4096, d);
+   ptsGenz = korobov(5003, d);
 
    uBase = randfun(1 || d, "Uniform");
    cBase = randfun(1 || d, "Uniform");
@@ -394,7 +393,6 @@ load module=_all_;
 
 /* Validate RQMC (randShift + Halton) on 5D Genz Gaussian (FuncID = 5) */
 call randseed(202612);
-primes5 = {2 3 5 7 11};
 d = 5;
 N = 2000;
 B = 10;
@@ -406,7 +404,7 @@ c = cBase * (3.515 / sqrt(ssq(cBase))); /* Genz Gaussian normalization */
 exactVal = exactIntegral("f_gaussian", c, uBase);
 
 /* 1. Unshifted Halton estimate */
-pts0 = halton_KTB(primes5, N);
+pts0 = halton(N, d);
 I0 = qmcQuadRow("f_gaussian", pts0, c, uBase);
 
 /* 2. B independent Cranley-Patterson shifted estimates */
@@ -470,12 +468,12 @@ do dIdx = 1 to nrow(dims);
    do methodIdx = 1 to ncol(methods);
       M = 4096;
       if methodIdx = 1 then
-         pts0 = sobol_KTB(d, M - 1);
+         pts0 = sobol(M, d);
       else if methodIdx = 2 then
-         pts0 = korobov_KTB(d, M);
+         pts0 = korobov(M, d);
       else do;
          M = 5003;
-         pts0 = korobov_KTB(d, M);
+         pts0 = korobov(M, d);
       end;
 
       estB = j(B, 1, .);
