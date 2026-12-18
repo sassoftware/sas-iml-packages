@@ -86,8 +86,15 @@ practical use cases.
 	for lower dimensions ($d < 20$) and a great baseline for testing your
 	architecture.
 - **Faure:** DONE Mostly used for academic work in low dimensions.
-- **Extended Sobol:** Use the Joe and Kuo direction numbers to extend the 
-    computation to up to 21,201 dimensions!
+- [ ] **Extended Sobol (next target: 100 dimensions):** Replace the current
+  direction-number data with the first 100 rows of **`new-joe-kuo-6.21201`**
+  from [Frances Kuo's website](https://web.maths.unsw.edu.au/~fkuo/sobol/).
+  Select entries by their dimension field through dimension 100; dimension 1
+  uses the identity generating matrix and is implicit in the source data.
+  The existing vectorized base-2 XOR/bit-matrix generation code is expected
+  to remain unchanged. Update the public dimension guard, implementation-limit
+  documentation, and tests for the new data and 100-dimensional boundary.
+  Support for all 21,201 dimensions is a possible later extension.
 
 **1.2 Randomization (RQMC):**
 

@@ -10,9 +10,14 @@
   Initial translations followed the source loops; subsequent vectorization
   replaced several loops with equivalent matrix operations.
 - Each source file defines its IML module and stores it with `store module=(...)`.
-- `hammersley(numPts, bases)` uses point-count-first argument order.
-  This signature was changed inline; there is no `hammersley_KTB` function.
-  Point ordering and the dependency on `halton_KTB` are unchanged.
+- The public generators `faure`, `halton`, `hammersley`, `sobol`, and
+  `korobov` all use `(numPts, dim)` and return exactly `numPts` rows and
+  `dim` columns for valid, supported inputs. Korobov requires `numPts >= 2`.
+  `faure` chooses `nextPrime(dim)`; `halton` chooses `FirstPrimes(dim)`.
+  Only `faure_KTB` and `halton_KTB` retain the MATLAB argument order.
+- `hammersley(numPts, dim)` preserves the source point ordering and calls
+  `halton(numPts-1, dim-1)` for its trailing coordinates when both arguments
+  exceed one. There is no `hammersley_KTB` function.
 - Individual tests live in `QMC/tests` and share `check_test`.
   Successful checks are silent; failures print the test name and both results.
 - Run tests from `QMC/tests` so their relative `%include`
@@ -22,7 +27,7 @@
   a definition/include file, an installation script, and a `tests` directory.
   This first pass adds draft modules and tests, not a released package installer.
 
-## At a Glance (2026-12-15)
+## At a Glance (2026-12-18)
 
 - [x] Translate all ten MATLAB routines and add corresponding tests.
 - [x] Refactor the shared digit-expansion pipeline and vectorize the principal
@@ -47,6 +52,10 @@
   reference quadrature, and independent-shift Corner Peak accuracy checks.
   The complete integration test passed an assistant-run SAS batch check on
   2026-12-14.
+- [x] Standardize the five public generators on `(numPts, dim)` and exact
+  row counts; update callers, tests, and public API documentation.
+  Aggregate tests passed an assistant-run `sdssas` check on 2026-12-18;
+  integration tests also passed after the Sobol and Korobov API changes.
 - [ ] Resolve the remaining sequence conventions and discrepancy-diagnostic
   decisions listed under REVIEW.
 - [ ] Add package definition/include and installation scripts when ready to
@@ -58,10 +67,12 @@ than untranslated MATLAB functions.
 
 ### Lattice Input Contract and Numeric Policy
 
-- The IML prototype assumes scalar integer arguments where documented.
-  Checking integrality, scalar shape, or argument type is intentionally out
-  of scope; for example, `numPts=100.5` may produce an IML error. The planned
-  C implementation will use integer types for these arguments.
+- The public `korobov(numPts, dim)` validates positive scalar integer inputs
+  with `ValidQMCArgs`, then enforces `numPts >= 2` and `dim <= 100`.
+  The lower-level lattice helpers still assume scalar integer arguments
+  where documented; they do not comprehensively validate shape, integrality,
+  or argument type. Numeric types are also assumed by `ValidQMCArgs`.
+  The planned C implementation will use integer types for these arguments.
 - This does not remove existing supported-range, multiplier-coprimality, or
   exact-integer product guards. Valid integer inputs must still satisfy each
   routine's documented mathematical and numeric requirements.
@@ -197,7 +208,7 @@ with no SAS errors, warnings, or failed assertions.
   preserves prefixes whenever `N` increases. Powers of two give complete
   rank-1 lattices; other sizes give sequence prefixes. Unlike the legacy
   routine, it takes no multiplier.
-- `korobov_KTB(dim, numPts)` requires dimensions 1 through 100 and `N >= 2`.
+- `korobov(numPts, dim)` requires dimensions 1 through 100 and `N >= 2`.
   It first tries the prime-table helper for dimensions up to 31, including
   the dimension-one uniform-grid shortcut, and otherwise uses CBC subject
   to its `2^20` limit. No on-the-fly generator search is intended or required;
@@ -349,7 +360,7 @@ describes the code, not a measured performance guarantee.
 | --- | --- | --- |
 | `cbe` | Single source for batch digit extraction with broadcast positional powers | No duplicate active expansion remains |
 | `vdc` | CBE digit matrix and reversed-power weights; no point loop or digit-column reversal | Optional matrix-vector weighted sum instead of the weighted temporary matrix |
-| `faure_KTB`, `sobol_KTB` | CBE digit matrices and aligned transforms with weight-column matrix products | Coordinate loops remain intentionally; consider blocks only if profiling justifies them |
+| `faure_KTB`, `sobol` | CBE digit matrices and aligned transforms with weight-column matrix products | Coordinate loops remain intentionally; consider blocks only if profiling justifies them |
 | `sobmat` | Uses vectorized `cbe`; coefficient orientation corrected | The final packing loop could batch conversions and align bits per column; keep the dependent XOR recurrence |
 | `halton_KTB`, `hammersley` | Inherit vectorized VDC; Hammersley already uses vector assignments | Halton retains a small loop over bases; no local Hammersley point loop remains |
 | `convertFromBase10` | Rounding and cutoff compatibility wrapper around `cbe` | No separate digit-expansion loop remains |
@@ -374,18 +385,25 @@ multi-coordinate temporary matrices can be large. Block points where needed.
   point loop and avoids reversing digit columns. The active implementation
   returns zero immediately for a single point.
 - The MATLAB `hammersley` source shifts the Halton coordinates down one row and
-  does not use the last supplied base. Preserve this convention in the draft;
-  decide later whether to use the usual unshifted Hammersley construction.
+  does not use the last supplied base. The public IML function now accepts
+  a dimension instead of bases and uses the first `dim-1` primes through
+  `halton`, retaining the shifted coordinate ordering. Decide later whether
+  to use the usual unshifted Hammersley construction.
 - `faure_KTB` returns `numPts+1` points, indexed from zero through `numPts`.
   Its digit matrix is most-significant-first from `cbe`, matched to a Pascal
   transform with reversed row/column order and reversed positional weights.
-- `sobol_KTB` also returns `N+1` points in ordinary binary-index order, not Gray-code
+  Public callers use `faure(numPts, dim)`, which passes `numPts-1`
+  to the core and returns exactly `numPts` rows. The base is always
+  `nextPrime(dim)`; the current utility supports inputs through
+  1000. The wrapper returns missing if the default base is unavailable and
+  validates all arguments before returning a single all-zero point.
+- `sobol(N, dim)` returns exactly `N` points in ordinary binary-index order, not Gray-code
   order. Its CBE digit columns are aligned with reversed input columns of each
-  direction block. Request `N=2^m-1` to obtain a complete block of `2^m` points.
+  direction block. Request `N=2^m` to obtain a complete block of `2^m` points.
 - IML has no three-dimensional matrices. `sobmat(d,r)` therefore returns an
   `r` by `r*d` matrix of adjacent blocks. Dimension `k` occupies columns
-  `(k-1)*r + (1:r)`; `sobol_KTB` reads that layout. This is the draft's one output
-  representation change from MATLAB, also called a flattened matrix format.
+  `(k-1)*r + (1:r)`; `sobol` reads that layout. This is the draft's one output
+  layout change from MATLAB, also called a flattened matrix format.
 - The source Sobol table has 53 polynomials but only 20 rows of initial values;
   use dimensions 1 through 20. The tables are retained without replacement.
 - `sobmat` uses SAS `bxor` for MATLAB `bitxor` and allocates space for recurrence
@@ -401,18 +419,27 @@ multi-coordinate temporary matrices can be large. Block points where needed.
   uses base-2 VDC order and a fixed CBC vector, not the source's
   multiplier-power generator. The original MATLAB files remain the source
   reference for that older construction.
-- The active dependency chains include `halton_KTB -> vdc -> cbe`,
-  `hammersley -> halton_KTB`, `faure_KTB -> cbe`, and both `sobol_KTB -> cbe` and
-  `sobol_KTB -> sobmat -> cbe`. The compatibility path is
+- The active dependency chains include `halton -> halton_KTB -> vdc -> cbe`,
+  `hammersley -> halton`, `faure -> faure_KTB -> cbe`, and both `sobol -> cbe` and
+  `sobol -> sobmat -> cbe`. The compatibility path is
   `convertFromBase10 -> cbe -> numDigBase -> logbase`.
-  `extkorobov` uses `vdc`. `korobov_KTB` calls the
+  `faure` also uses `nextPrime`, and `halton` uses `FirstPrimes`, from the utility modules.
+  Both public functions and `hammersley` use `ValidQMCArgs(numPts, dim)` from `convertbase.sas`
+  for shared positive scalar integer validation; generator-specific limits
+  remain in the callers.
+  `extkorobov` uses `vdc`. `korobov` calls the
   replacement lattice modules and prime helper; `korobovShift` is standalone.
   Load the utility modules and `cbe` before executing
   dependent routines; `cbe` does not call the compatibility converter.
-- Use a prime base at least as large as the dimension for Faure and pairwise
-  coprime bases for Halton. Point counts are positive integers; `cbe` accepts
-  nonnegative integers. Validation of the Faure/Halton prerequisites remains
-  separate from the lattice policy. For the lattice routines, scalar integer
+- The public Faure and Halton functions choose valid prime bases automatically;
+  callers of their `_KTB` helpers must supply valid bases. All five public
+  generators use `ValidQMCArgs` to validate positive scalar integer point
+  counts and dimensions, but do not explicitly check numeric types.
+  Sobol also rejects dimensions above its direction-table limit of 20.
+  Hammersley rejects unsupported Halton dimensions
+  before allocation and propagates a missing Halton result instead of assigning
+  it into its output. Its single-point case does not require Halton bases.
+  `cbe` accepts nonnegative integers. For the lower-level lattice helpers, scalar integer
   inputs are an intentional contract, not an outstanding validation task. Existing
   range, coprimality, and exact-integer guards remain; CBC no longer requires
   power-of-two sizes.

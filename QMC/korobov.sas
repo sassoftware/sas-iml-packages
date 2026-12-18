@@ -1,4 +1,4 @@
-/* VERSION of korobov_KTB that is closer to the Genz/Bretz method, which is used in
+/* VERSION of korobov that is closer to the Genz/Bretz method, which is used in
    the IML functions MVNCDF and MVNPROB.
 
    A rank-1 Korobov lattice is a deterministic point set.
@@ -29,7 +29,7 @@
    1. korobovPrimeGenerator(dim, numPts) [Helper: look up optimal prime-table multiplier a (d <= 31)]
    2. korobovLat(dim, numPts, multiplier)   [Core: generate classical rank-1 Korobov lattice in [0,1)^d]
    3. extkorobov(dim, numPts)            [Core: generate CBC sequence prefix (d <= 100, 1 <= N <= 2^20)]
-   4. korobov_KTB(dim, numPts)        [Main driver routine that calls either extkorobov or korobovLat]
+   4. korobov(numPts, dim)            [Main driver that calls either extkorobov or korobovLat]
 */
 
 proc iml;
@@ -45,7 +45,7 @@ proc iml;
     multiplier     - Positive integer lattice multiplier in {1, ..., N-1}
                      with gcd(multiplier, numPts) = 1.
     putZeroRowLast - (Optional, default=0) 0 puts the all-zero row first
-                     (matching extkorobov/halton_KTB/sobol_KTB); 1 puts it last
+                     (matching extkorobov/halton_KTB/sobol); 1 puts it last
                      (Kroese, Taimre, & Botev Handbook order).
   ----------------------------------------------------------------------*/
 start korobovLat(dim, numPts, multiplier, putZeroRowLast=0);
@@ -157,8 +157,10 @@ finish;
 
 
 /*
-  korobov_KTB: QMC lattice/sequence driver in [0, 1)^d.
-  Inputs are integer 1 <= d <= 100 and N >= 2.
+  korobov: QMC lattice/sequence driver in [0, 1)^d.
+  Inputs: numPts - Integer number of points N >= 2.
+          dim    - Integer dimension d, 1 <= d <= 100.
+  Output: numPts x dim matrix in [0, 1)^dim, with the origin first.
   - For d = 1: returns a uniform 1/N grid via korobovLat(1, N, 1),
     subject to the classical core's exact-integer guards.
   - For 2 <= d <= 31 and Genz/L'Ecuyer table primes: uses precomputed
@@ -167,10 +169,11 @@ finish;
     with an intentional per-replicate limit of N <= 2^20 = 1048576.
     Powers of two give complete lattices; other supported sizes give prefixes.
     CBC requests above the limit return missing.
-  Depends: extkorobov, korobovLat, korobovPrimeGenerator
+  Depends: extkorobov, korobovLat, korobovPrimeGenerator, ValidQMCArgs
 */
-start korobov_KTB(dim, numPts);
-   if numPts < 2 | dim < 1 | dim > 100 then return(.);
+start korobov(numPts, dim);
+   if ^ValidQMCArgs(numPts, dim) then return(.);
+   if numPts < 2 | dim > 100 then return(.);
 
    /* 1. Use prime-table Korobov lattice when (dim, numPts) is in table */
    if dim <= 31 then do;
@@ -195,4 +198,4 @@ finish;
 start korobovShift(points, u);
    return( mod(points + u, 1) );
 finish;
-store module=(korobovLat extkorobov korobovPrimeGenerator korobov_KTB korobovShift);
+store module=(korobovLat extkorobov korobovPrimeGenerator korobov korobovShift);

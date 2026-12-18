@@ -134,10 +134,21 @@ finish;
 /* return the next prime that is greater than or equal to d <= 1000 */
 start nextPrime(d);
    if d <= 2 then return(2);
+   if d > 1000 then return(.);
    p = FirstPrimes(d);
    idx = loc(p>=d);
    return(  p[idx[1]] );
 finish;
 
 
-store module=(logbase numDigBase convertFromBase10 convertToBase10 FirstPrimes nextPrime);
+/* Return 1 for positive scalar integer arguments, or 0 otherwise.
+   Numeric types are assumed; generator-specific limits are checked by callers. */
+start ValidQMCArgs(numPts, dim);
+   if nrow(numPts) * ncol(numPts) ^= 1 | cmiss(numPts) then return(0);
+   if nrow(dim) * ncol(dim) ^= 1 | cmiss(dim) then return(0);
+   if numPts < 1 | numPts ^= floor(numPts) then return(0);
+   if dim < 1 | dim ^= floor(dim) then return(0);
+   return(1);
+finish;
+
+store module=(logbase numDigBase convertFromBase10 convertToBase10 FirstPrimes nextPrime ValidQMCArgs);
